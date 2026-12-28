@@ -1,0 +1,52 @@
+@import "tailwindcss";
+* { -webkit-tap-highlight-color: transparent; }
+body {
+  min-height: 100dvh;
+  color: #14221a;
+  font-family: "IBM Plex Sans Thai", "Noto Sans Thai", sans-serif;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(187, 220, 191, .34), transparent 29rem),
+    radial-gradient(ellipse at 100% 24%, rgba(222, 231, 201, .28), transparent 27rem),
+    #f7f8f4;
+}
+::selection { color: #fff; background: #176b45; }
+@layer components {
+  .page { @apply mx-auto max-w-xl space-y-5 px-4 pt-6 pb-12 sm:px-6 sm:pt-8 sm:pb-16; animation: fade-in .3s ease-out both; }
+  .box { @apply space-y-3 rounded-3xl border border-green-950/15 bg-white p-4 sm:p-5; transition: border-color .2s ease, transform .2s ease; }
+  .input { @apply h-12 w-full rounded-2xl border border-neutral-300 bg-white px-4 text-base outline-none transition duration-200 placeholder:text-neutral-400 focus:border-green-700 focus:ring-4 focus:ring-green-700/10; }
+  .btn { @apply inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-green-950/20 bg-green-800 px-4 font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:border-green-950/40 hover:bg-green-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-700/25 active:translate-y-0 active:scale-[.985] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0; }
+  .alt { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-neutral-300 bg-white px-4 text-sm font-medium text-neutral-700 transition duration-200 hover:-translate-y-0.5 hover:border-green-800/40 hover:bg-green-50 hover:text-green-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-700/15 active:translate-y-0 active:scale-[.985] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0; }
+  .sheet { @apply fixed inset-0 z-30 flex items-end justify-center bg-neutral-950/65 p-0 backdrop-blur-[8px] sm:items-center sm:p-4; padding-bottom: env(safe-area-inset-bottom); animation: fade-in .18s ease-out both; }
+  .panel { @apply max-h-[92dvh] w-full max-w-lg space-y-3 overflow-y-auto overscroll-contain rounded-t-3xl border border-neutral-200 bg-white p-5 sm:rounded-3xl sm:p-6; animation: sheet-up .28s cubic-bezier(.2,.8,.2,1) both; }
+}
+
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  border-bottom: 1px solid rgba(12, 74, 48, .08);
+  background: rgba(250, 252, 248, .88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.animate-pop { animation: pop-in .24s cubic-bezier(.2,.8,.2,1) both; }
+.animate-enter { animation: page-in .38s ease-out both; }
+.stagger-1 { animation-delay: 60ms; }
+.stagger-2 { animation-delay: 120ms; }
+.stagger-3 { animation-delay: 180ms; }
+summary::-webkit-details-marker { display: none; }
+details[open] .fold-chevron { transform: rotate(180deg); }
+details[open] .fold-content { animation: page-in .24s ease-out both; }
+.fold-open { display: none; }
+details[open] .fold-closed { display: none; }
+details[open] .fold-open { display: inline; }
+
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-up { from { opacity: .75; transform: translateY(24px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
