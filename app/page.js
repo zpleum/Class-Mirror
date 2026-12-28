@@ -10,12 +10,12 @@ export default function Home() {
   const router = useRouter();
   const go = async () => { if (code.length === 6 && (await api({ a: "room", id: code }))) router.push(`/r/${code}`); };
   return (
-    <main className="page">
+    <main className="page flex flex-col">
       {layer}
       <header className="animate-enter space-y-2">
         <h1 className="text-3xl font-semibold leading-tight tracking-tight">เห็นตัวเอง<br />ผ่านมุมมองของเพื่อน</h1>
       </header>
-      <details className="group animate-enter stagger-1 overflow-hidden rounded-3xl border border-green-900/15 bg-white transition-colors duration-200 hover:border-green-800/35">
+      <details open className="order-2 group animate-enter stagger-2 overflow-hidden rounded-3xl border border-green-900/15 bg-white transition-colors duration-200 hover:border-green-800/35">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-gradient-to-br from-green-900 via-green-800 to-emerald-800 px-4 py-4 text-white transition-colors hover:from-green-950 hover:via-green-900 hover:to-emerald-900 sm:px-5">
           <span className="flex min-w-0 items-center gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10"><Icon name="lightbulb" size={21} /></span><span className="min-w-0"><span className="block text-xs font-medium tracking-wide text-green-100">ทำไมเราถึงมีกิจกรรมนี้</span><span className="mt-1 block text-[15px] font-semibold leading-snug sm:text-base">เข้าใจตัวเอง และเติบโตไปด้วยกัน</span></span></span>
           <span className="flex shrink-0 items-center gap-1.5"><span className="fold-label fold-closed hidden text-xs text-green-100 sm:inline">อ่านต่อ</span><span className="fold-label fold-open hidden text-xs text-green-100 sm:inline">ย่อ</span><span className="fold-chevron flex size-9 items-center justify-center rounded-xl bg-white/10 transition-transform duration-300"><Icon name="chevron" size={18} /></span></span>
@@ -51,12 +51,17 @@ export default function Home() {
           </div>
         </div>
       </details>
-      <div className="box animate-enter stagger-2">
-        <div className="flex items-start gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-green-50 text-green-800"><Icon name="door" size={20} /></span><div><h2 className="font-semibold">พร้อมเข้าร่วมห้องแล้วหรือยัง</h2><p className="mt-1 text-sm text-neutral-600">ใส่รหัสห้อง 6 หลักที่ได้รับจากผู้ดูแล</p></div></div>
-        <label className="block text-sm font-medium">รหัสห้อง<input className="input mt-1 text-center text-2xl tracking-[0.35em]" inputMode="numeric" value={code} onChange={(e) => setCode(digits(e.target.value, 6))} onKeyDown={(e) => e.key === "Enter" && go()} /></label>
-        <button className="btn" disabled={busy || code.length < 6} onClick={go}>{busy ? "กำลังตรวจสอบ" : "เข้าห้อง"}<Icon name="arrow" size={18} /></button>
-      </div>
-      <Link href="/admin" className="mx-auto flex w-fit items-center gap-2 rounded-xl px-3 py-2 text-sm text-neutral-600 transition hover:bg-white hover:text-green-900"><Icon name="lock" size={15} />สำหรับผู้ดูแล<Icon name="arrow" size={14} /></Link>
+      <section className="order-1 animate-enter stagger-1 overflow-hidden rounded-3xl border border-green-900/15 bg-white">
+        <div className="flex items-center gap-3 bg-gradient-to-br from-green-900 via-green-800 to-emerald-800 px-4 py-4 text-white sm:px-5">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10"><Icon name="door" size={20} /></span>
+          <div><p className="text-xs font-medium tracking-wide text-green-100">เข้าร่วมกิจกรรม</p><h2 className="mt-1 font-semibold">ใส่รหัสห้อง 6 หลักที่ได้รับจากผู้ดูแล</h2></div>
+        </div>
+        <div className="space-y-3 p-4 sm:p-5">
+          <label className="block text-sm font-medium">รหัสห้อง<input className="input mt-1 text-center text-2xl tracking-[0.35em]" inputMode="numeric" value={code} onChange={(e) => setCode(digits(e.target.value, 6))} onKeyDown={(e) => e.key === "Enter" && go()} /></label>
+          <button className="btn" disabled={busy || code.length < 6} onClick={go}>{busy ? "กำลังตรวจสอบ" : "เข้าห้อง"}<Icon name="arrow" size={18} /></button>
+        </div>
+      </section>
+      <Link href="/admin" className="order-3 mx-auto flex w-fit items-center gap-2 rounded-xl px-3 py-2 text-sm text-neutral-600 transition hover:bg-white hover:text-green-900"><Icon name="lock" size={15} />สำหรับผู้ดูแล<Icon name="arrow" size={14} /></Link>
     </main>
   );
 }

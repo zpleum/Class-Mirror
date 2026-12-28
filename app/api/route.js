@@ -2,10 +2,63 @@ import { neon } from "@neondatabase/serverless";
 import { createHash, randomInt } from "crypto";
 
 const hash = (s) => createHash("sha256").update(String(s)).digest("hex");
-const fail = (error) => Response.json({ error }, { status: 400 });
+const fail = (error, status = 400, headers) => Response.json({ error }, { status, headers });
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const rateKey = (scope) => hash(`rate-v1:${scope}`);
+
+function clientAddress(req) {
+  return req.headers.get("x-vercel-forwarded-for")
+    || req.headers.get("x-real-ip")
+    || req.headers.get("x-forwarded-for")
+    || "local";
+}
+
+async function blockedFor(sql, bucket) {
+  const [row] = await sql`select greatest(1, ceil(extract(epoch from (blocked_until - now()))))::int as seconds
+    from rate_limits where bucket = ${bucket} and blocked_until > now()`;
+  return Number(row?.seconds || 0);
+}
+
+async function blockedForEither(sql, firstBucket, secondBucket) {
+  const [row] = await sql`select case when max(blocked_until) is null then 0
+    else greatest(1, ceil(extract(epoch from (max(blocked_until) - now()))))::int end as seconds
+    from rate_limits where bucket in (${firstBucket}, ${secondBucket}) and blocked_until > now()`;
+  return Number(row?.seconds || 0);
+}
+
+async function recordFailure(sql, bucket, limit) {
+  await sql`delete from rate_limits where updated_at < now() - interval '1 day'`;
+  const [row] = await sql`
+    insert into rate_limits(bucket, window_started_at, attempts, updated_at)
+    values(${bucket}, now(), 1, now())
+    on conflict(bucket) do update set
+      window_started_at = case
+        when rate_limits.blocked_until > now() then rate_limits.window_started_at
+        when rate_limits.window_started_at <= now() - (${RATE_WINDOW_MS} * interval '1 millisecond') then now()
+        else rate_limits.window_started_at end,
+      attempts = case
+        when rate_limits.blocked_until > now() then rate_limits.attempts
+        when rate_limits.window_started_at <= now() - (${RATE_WINDOW_MS} * interval '1 millisecond') then 1
+        else rate_limits.attempts + 1 end,
+      blocked_until = case
+        when rate_limits.blocked_until > now() then rate_limits.blocked_until
+        when rate_limits.window_started_at <= now() - (${RATE_WINDOW_MS} * interval '1 millisecond') then null
+        when rate_limits.attempts + 1 >= ${limit} then now() + (${RATE_WINDOW_MS} * interval '1 millisecond')
+        else null end,
+      updated_at = now()
+    returning attempts`;
+  const seconds = await blockedFor(sql, bucket);
+  return { attempts: Number(row.attempts), blockedSeconds: seconds };
+}
+
+const tooManyAttempts = (seconds) => fail(
+  `ลองใหม่ได้ในอีกประมาณ ${Math.max(1, Math.ceil(seconds / 60))} นาที`,
+  429,
+  { "Retry-After": String(seconds) },
+);
 
 export async function POST(req) {
-  try { return await handle(await req.json()); }
+  try { return await handle(await req.json(), req); }
   catch (e) {
     if (e.code === "23505") return fail("เครื่องนี้ลงชื่อด้วยเลขที่อื่นแล้ว");
     console.error(e.message);
@@ -13,10 +66,19 @@ export async function POST(req) {
   }
 }
 
-async function handle(b) {
+async function handle(b, req) {
   const sql = neon(process.env.DATABASE_URL);
+  const ip = clientAddress(req);
   if (b.admin) {
-    if (!process.env.ADMIN_PASSWORD || b.pw !== process.env.ADMIN_PASSWORD) return fail("รหัสผ่านไม่ถูกต้อง");
+    const bucket = rateKey(`admin:${ip}`);
+    const blocked = await blockedFor(sql, bucket);
+    if (blocked) return tooManyAttempts(blocked);
+    if (!process.env.ADMIN_PASSWORD || b.pw !== process.env.ADMIN_PASSWORD) {
+      const result = await recordFailure(sql, bucket, 5);
+      if (result.blockedSeconds) return tooManyAttempts(result.blockedSeconds);
+      return fail("รหัสผ่านไม่ถูกต้อง");
+    }
+    if (b.a === "list") await sql`delete from rate_limits where bucket = ${bucket}`;
     let createdId = null;
     if (b.a === "create") {
       const n = Number(b.count);
@@ -39,24 +101,44 @@ async function handle(b) {
     return Response.json({ rooms, createdId });
   }
 
+  if (b.a === "room") {
+    const bucket = rateKey(`room-lookup:${ip}`);
+    const blocked = await blockedFor(sql, bucket);
+    if (blocked) return tooManyAttempts(blocked);
+    const [candidate] = await sql`select name from rooms where id = ${String(b.id)}`;
+    if (!candidate) {
+      const result = await recordFailure(sql, bucket, 60);
+      if (result.blockedSeconds) return tooManyAttempts(result.blockedSeconds);
+      return fail("ไม่พบห้องนี้");
+    }
+    await sql`delete from rate_limits where bucket = ${bucket}`;
+    return Response.json({ name: candidate.name });
+  }
+
   const [room] = await sql`select * from rooms where id = ${String(b.id)}`;
   if (!room) return fail("ไม่พบห้องนี้");
-  if (b.a === "room") return Response.json({ name: room.name });
   if (!/^\d{6}$/.test(b.pin)) return fail("PIN ต้องเป็นตัวเลข 6 หลัก");
   let [me] = await sql`select * from students where room_id = ${room.id} and seat = ${Number(b.seat) || 0}`;
   if (!me) return fail("ไม่มีเลขที่นี้ในห้อง");
+  const seatBucket = rateKey(`pin-seat:${room.id}:${me.seat}`);
+  const ipBucket = rateKey(`pin-ip:${ip}`);
+  const blocked = await blockedForEither(sql, seatBucket, ipBucket);
+  if (blocked) return tooManyAttempts(blocked);
   const pin = hash(`${me.id}:${b.pin}`);
   if (!me.pin) {
     if (b.a !== "join") return fail("กรุณาเข้าห้องใหม่");
     [me] = await sql`update students set pin = ${pin}, device = ${hash(b.device)} where id = ${me.id} and pin is null returning *`;
     if (!me) return fail("เลขที่นี้เพิ่งถูกใช้");
   }
-  if (me.fails >= 5) return fail("ใส่ PIN ผิดเกินกำหนด ติดต่อผู้ดูแล");
   if (me.pin !== pin) {
-    await sql`update students set fails = fails + 1 where id = ${me.id}`;
+    const seatResult = await recordFailure(sql, seatBucket, 5);
+    const ipResult = await recordFailure(sql, ipBucket, 100);
+    const blockedSeconds = Math.max(seatResult.blockedSeconds, ipResult.blockedSeconds);
+    if (blockedSeconds) return tooManyAttempts(blockedSeconds);
     return fail("PIN ไม่ถูกต้อง หรือเลขที่นี้มีคนใช้แล้ว");
   }
 
+  if (b.a === "join") await sql`delete from rate_limits where bucket = ${seatBucket}`;
   if (b.a === "vote") {
     const target = Number(b.target);
     const [t] = await sql`select 1 from students where id = ${target} and room_id = ${room.id} and id <> ${me.id}`;

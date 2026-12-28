@@ -34,6 +34,7 @@ Class Mirror เป็นเว็บกิจกรรมสำหรับห�
 - ดูผลของตัวเองได้เมื่อมีคำตอบแรกเข้ามา ผลจะอัปเดตระหว่างเปิดโหวต
 - เลือกเปิดเผยผลของตัวเองหลังผู้ดูแลปิดโหวต
 - ผู้ดูแลเริ่มหรือปิดโหวต ดูจำนวนผู้เข้าร่วม และรีเซ็ต PIN ได้
+- จำกัดการลองรหัสผ่านผู้ดูแลและ PIN ที่ผิดซ้ำ ๆ พร้อมพักการลองชั่วคราว
 
 ### 🧰 เทคโนโลยี
 
@@ -68,6 +69,8 @@ npm install
 4. คัดลอก connection string จากหน้า **Connect** ของ Neon โดยใช้ pooled connection หากมีให้เลือก
 
 > `schema.sql` ใช้สร้างตารางสำหรับฐานข้อมูลใหม่ ให้รันหนึ่งครั้งต่อฐานข้อมูล อย่ารันซ้ำบนฐานข้อมูลที่มีตารางอยู่แล้ว
+
+ถ้าใช้ฐานข้อมูลเดิม ให้วางและรัน [`migrations/001_rate_limits.sql`](migrations/001_rate_limits.sql) ใน Neon SQL Editor เพื่อเพิ่มตารางที่ใช้กับระบบจำกัดการลองรหัส
 
 #### 3. ตั้งค่าตัวแปรแวดล้อม
 
@@ -111,6 +114,9 @@ npm run dev
 ### 🔐 ข้อมูลและความเป็นส่วนตัว
 
 - PIN และรหัสอุปกรณ์ถูกเก็บเป็นค่าแฮช ไม่ได้เก็บเป็นข้อความต้นฉบับ
+- รหัสผ่านผู้ดูแลผิด 5 ครั้งต่อ IP ใน 15 นาทีจะพักการลอง 15 นาที; PIN ผิด 5 ครั้งต่อเลขที่หรือ 100 ครั้งต่อ IP ใน 15 นาทีจะพักการลอง 15 นาที
+- การลองรหัสห้องที่ไม่มีอยู่ 60 ครั้งต่อ IP ใน 15 นาทีจะพักการลอง 15 นาที
+- กุญแจจำกัดการลองเก็บเป็นค่าแฮช และแถวที่ไม่มีการใช้งานเกิน 24 ชั่วโมงจะถูกลบเมื่อมีการบันทึกความพยายามใหม่
 - ตาราง `votes` ไม่มีคอลัมน์ผู้โหวตโดยตรง แต่ระบบเก็บรายการเป้าหมายที่นักเรียนแต่ละคนโหวตไว้ใน `students.done` เพื่อป้องกันการโหวตซ้ำ
 - ด้วยเหตุนี้จึงไม่ควรอธิบายกิจกรรมนี้ว่าไม่ระบุตัวตนอย่างสมบูรณ์ ผู้ที่เข้าถึงฐานข้อมูลหรือข้อมูลสำรองอาจอนุมานความเชื่อมโยงได้
 - ผลของนักเรียนคนอื่นจะแสดงเมื่อห้องปิดแล้ว และเจ้าของผลเปิดเผยผลของตัวเอง
@@ -138,6 +144,7 @@ app/
 public/
 └── class-mirror-logo.svg
 schema.sql              # โครงสร้างฐานข้อมูลเริ่มต้น
+migrations/             # SQL migration สำหรับฐานข้อมูลที่มีอยู่แล้ว
 ```
 
 ### 🛠️ คำสั่งที่ใช้บ่อย
@@ -168,6 +175,7 @@ The activity is intended to support learning and mutual understanding. It is not
 - View your own results after the first response arrives; results update while voting is open
 - Choose whether to share your results after the administrator closes voting
 - Administrators can start or close voting, view participation, and reset a student’s PIN
+- Repeated incorrect administrator passwords and PINs are rate-limited with a temporary cooldown
 
 ### 🧰 Tech stack
 
@@ -202,6 +210,8 @@ npm install
 4. Copy the connection string from **Connect** in Neon. Use the pooled connection when available.
 
 > `schema.sql` initializes a new database. Run it once per database; do not rerun it on a database that already has these tables.
+
+For an existing database, run [`migrations/001_rate_limits.sql`](migrations/001_rate_limits.sql) in the Neon SQL Editor to add the rate-limit table.
 
 #### 3. Configure environment variables
 
@@ -245,6 +255,9 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ### 🔐 Data and privacy
 
 - PINs and device identifiers are stored as hashes rather than their original text.
+- Five wrong administrator passwords from one IP in 15 minutes trigger a 15-minute cooldown. PINs trigger the same cooldown after 5 failures for one seat or 100 failures from one IP in 15 minutes.
+- Sixty invalid room-code lookups from one IP in 15 minutes trigger a 15-minute cooldown.
+- Rate-limit keys are hashed, and rows inactive for more than 24 hours are pruned as new failures are recorded.
 - The `votes` table does not have a direct voter column. However, each student’s voted target IDs are stored in `students.done` to prevent duplicate votes.
 - For that reason, the activity should not be described as fully anonymous. Someone with database or backup access may be able to infer connections.
 - Another student’s results are shown only after the room is closed and that student has enabled sharing.
@@ -272,6 +285,7 @@ app/
 public/
 └── class-mirror-logo.svg
 schema.sql              # Initial database schema
+migrations/             # SQL migrations for existing databases
 ```
 
 ### 🛠️ Common commands
